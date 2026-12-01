@@ -1,0 +1,1 @@
+{ "name": "context-hint", "version": "0.1.0", "description": "Shows context window usage at the end of the prompt hint line", "types": "./types/index.d.ts" }

@@ -17,7 +17,8 @@
     "ruby-lsp@claude-plugins-official": true,
     "rust-analyzer-lsp@claude-plugins-official": true,
     "pyright-lsp@claude-plugins-official": true,
-    "verification@denteo": true
+    "verification@denteo": true,
+    "quality-gates@denteo": true
   },
   "extraKnownMarketplaces": {
     "tmux-claude-status": {
@@ -29,15 +30,18 @@
   },
   "advisorModel": "fable",
   "awaySummaryEnabled": false,
-  "autoMemoryEnabled": false,
-  "skipWorkflowUsageWarning": true,
-  "theme": "auto",
-  "editorMode": "vim",
   "pluginConfigs": {
     "verification@denteo": {
       "options": {
         "nerd_font": true
       }
     }
+  },
+  "autoMemoryEnabled": false,
+  "skipWorkflowUsageWarning": true,
+  "theme": "auto",
+  "editorMode": "vim",
+  "env": {
+    "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/context-hint"
   }
 }
