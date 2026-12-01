@@ -41,7 +41,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
     const value = await read($, percent)
     if (!value) return next(e)
-    const text = `ctx ${value}%`
+    const text = `${value}%`
     const tail = e.props.tail ? `${text} · ${e.props.tail}` : text
     return next({ ...e, props: { ...e.props, tail } })
   })
