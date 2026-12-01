@@ -8,3 +8,4 @@
 - **No inline code comments.** Write nontrivial doc comments instead (JSDoc, docstrings, `///`): purpose, contract, non-obvious constraints. Skip docs that restate the code. No TODOs (the issue tracker holds follow-ups) and no line-number references anywhere, since they shift.
 - **Comments describe the code as it is, never how it got there.** No "no longer", "instead of", "now", "kept out of X", "moved from", or references to removed code or earlier versions; a reader of the file can't see the old version. That history goes in the commit message or MR.
 - **Quality over speed.** Fix the root cause instead of patching the symptom, even when the proper fix touches more files. A smaller diff is no reason to keep a workaround; splitting the fix into its own PR is fine, dropping it is not.
+- **sudo:** run `sudo -A -p "<why, one sentence>" <cmd>` unsandboxed; the password dialog shows me the command and the reason. Plain `sudo` has no terminal to prompt on.

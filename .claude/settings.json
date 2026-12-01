@@ -42,6 +42,7 @@
   "theme": "auto",
   "editorMode": "vim",
   "env": {
-    "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/context-hint"
+    "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/context-hint",
+    "SUDO_ASKPASS": "/home/noodles/.local/bin/sudo-askpass"
   }
 }

@@ -1,0 +1,40 @@
+#!/bin/sh
+# SUDO_ASKPASS helper: asks for the sudo password and prints it for sudo.
+#
+# Inside tmux it splits a small pane under the calling pane, shows the command sudo
+# was asked to run (read from the parent sudo process) and why (the prompt sudo
+# passes as $1, set with `sudo -A -p "<why>"`), and reads the password hidden.
+# That pane hands the password back through a fifo in a private directory under
+# $XDG_RUNTIME_DIR, so it never reaches the caller's output. Outside tmux it
+# falls back to a zenity dialog.
+#
+# sudo strips the caller's environment before running this, so the reason can't
+# come from an env var; TMUX and TMUX_PANE do survive.
+
+if [ "$1" = --popup ]; then
+  dir=$2
+  trap 'printf "\n" > "$dir/fifo"' INT TERM HUP
+  cat "$dir/info"
+  printf '\nPassword (empty or Ctrl-C to cancel): '
+  stty -echo
+  IFS= read -r password
+  stty echo
+  printf '%s\n' "$password" > "$dir/fifo"
+  exit 0
+fi
+
+command=$(ps -o args= -p "$PPID")
+info=$(printf 'Command:\n  %s\n\nWhy:\n  %s\n' "$command" "$1")
+
+if [ -z "$TMUX" ] || [ -z "$TMUX_PANE" ]; then
+  exec zenity --entry --hide-text --title="sudo (Claude Code)" --text="$info" --width=500
+fi
+
+dir=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/sudo-askpass.XXXXXX") || exit 1
+trap 'rm -rf "$dir"' EXIT
+mkfifo -m 600 "$dir/fifo"
+printf '%s\n' "$info" > "$dir/info"
+
+tmux split-window -t "$TMUX_PANE" -v -l 10 "$0 --popup $dir" || exit 1
+
+timeout 300 head -n 1 "$dir/fifo"
