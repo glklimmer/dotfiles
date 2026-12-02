@@ -1,0 +1,90 @@
+#!/bin/sh
+# draft-edit: lets me edit and approve a message before Claude Code sends it.
+#
+# Usage: printf '%s' "$draft" | draft-edit "<where it goes>"
+#
+# Inside tmux it opens the draft in nvim in a pane under the calling pane (see
+# open_pane), outside tmux in alacritty; the window bar names the destination.
+# Quitting nvim normally approves: the file is printed exactly as left. Quitting
+# with :cq, closing the pane or emptying the message discards it.
+#
+# Exit codes: 0 approved (message on stdout), 1 discarded, 2 error,
+# 3 no answer within the hour (the editor stays open, its file is on stderr).
+
+timeout_seconds=3600
+
+# Opens the editor pane for $1 and prints its id. Drafts share rows of two under
+# the calling pane: a new draft joins a row that has a single pane, otherwise it
+# starts a new row right below the chat. The pane is as tall as the draft, between
+# 8 lines and half the calling pane.
+open_pane() {
+  lines=$(($(wc -l < "$1/draft.md") + 3))
+  half=$(($(tmux display -p -t "$TMUX_PANE" '#{pane_height}') / 2))
+  height=$(( lines < 8 ? 8 : lines > half ? half : lines ))
+  width=$(tmux display -p -t "$TMUX_PANE" '#{pane_width}')
+  (
+    flock 9
+    lonely=$(tmux list-panes -t "$TMUX_PANE" -F '#{@draft-edit} #{pane_width} #{pane_id}' |
+      awk -v w="$width" '$1 == 1 && $2 == w { print $3; exit }')
+    if [ -n "$lonely" ]; then
+      new=$(tmux split-window -h -d -P -F '#{pane_id}' -t "$lonely" "$0 --pane $1") || exit 1
+      [ "$(tmux display -p -t "$new" '#{pane_height}')" -ge "$height" ] || tmux resize-pane -t "$new" -y "$height"
+    else
+      new=$(tmux split-window -v -d -P -F '#{pane_id}' -l "$height" -t "$TMUX_PANE" "$0 --pane $1") || exit 1
+    fi
+    tmux set -p -t "$new" @draft-edit 1
+    tmux select-pane -t "$new"
+    echo "$new"
+  ) 9> "${XDG_RUNTIME_DIR:-/tmp}/draft-edit.lock"
+}
+
+# Opens the draft of $1 in nvim with its destination in the window bar.
+edit_draft() {
+  DRAFT_TO=$(cat "$1/to") nvim -c 'let &winbar = "To: " . substitute($DRAFT_TO, "%", "%%", "g") . "%=:wq send  ·  :cq discard "' "$1/draft.md"
+}
+
+if [ "$1" = --edit ]; then
+  edit_draft "$2"
+  exit
+fi
+
+if [ "$1" = --pane ]; then
+  dir=$2
+  trap 'echo closed > "$dir/status"; tmux wait-for -S "$(basename "$dir")"; exit' HUP INT TERM
+  edit_draft "$dir"
+  echo $? > "$dir/status"
+  tmux wait-for -S "$(basename "$dir")"
+  exit 0
+fi
+
+[ $# -eq 1 ] || { echo "usage: draft-edit '<where it goes>' < draft" >&2; exit 2; }
+
+dir=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/draft-edit.XXXXXX") || exit 2
+cat > "$dir/draft.md"
+printf '%s' "$1" > "$dir/to"
+
+if [ -n "$TMUX" ] && [ -n "$TMUX_PANE" ]; then
+  pane=$(open_pane "$dir") || { rm -rf "$dir"; exit 2; }
+  if ! timeout "$timeout_seconds" tmux wait-for "$(basename "$dir")"; then
+    echo "no answer yet, the draft is still open: $dir/draft.md" >&2
+    exit 3
+  fi
+elif command -v alacritty >/dev/null; then
+  if timeout "$timeout_seconds" alacritty --title "draft for $1" -e "$0" --edit "$dir"; then
+    echo 0 > "$dir/status"
+  else
+    echo 1 > "$dir/status"
+  fi
+else
+  echo "neither tmux nor alacritty available" >&2
+  rm -rf "$dir"
+  exit 2
+fi
+
+status=$(cat "$dir/status" 2>/dev/null || echo 1)
+message=$(cat "$dir/draft.md")
+rm -rf "$dir"
+
+[ "$status" = 0 ] || { echo "discarded: editor exited with $status" >&2; exit 1; }
+[ -n "$(printf '%s' "$message" | tr -d '[:space:]')" ] || { echo "discarded: empty message" >&2; exit 1; }
+printf '%s\n' "$message"
