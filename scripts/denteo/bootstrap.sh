@@ -73,6 +73,13 @@ denteo_mrview() {
   fi
 }
 
+##
+# Lets the Flatpak Chrome that chrome-devtools-mcp drives read the dental
+# worktrees, so its upload_file can hand it fixtures from a checkout.
+denteo_chrome_worktree_access() {
+  flatpak override --user --filesystem="$HOME/denteo/dental-claude-environments" com.google.Chrome
+}
+
 setup_denteo() {
   step "denteo"
   sudo apt-get install -y "${DENTEO_APT_PACKAGES[@]}"
@@ -104,5 +111,6 @@ setup_denteo() {
     )
   fi
   denteo_mrview
+  denteo_chrome_worktree_access
   NEXT_STEPS+=("run bin/setup in ~/denteo/dental")
 }
