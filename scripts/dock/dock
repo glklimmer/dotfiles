@@ -74,14 +74,21 @@ pc() { ssh -S "$SOCK" "$DOCK_HOST" bash -s -- "$@"; }
 
 ##
 # Hands everything back to the PC: closes the viewers and the idle inhibitor,
-# unloads the pulse server the laptop used, stops the warppcs CI runner and
-# unbinds the USB devices. Runs on the PC from both `dock off` and the watchdog,
-# and does nothing when nothing is docked.
+# unloads the pulse server the laptop used, restores the sound levels audio_on
+# saved, stops the warppcs CI runner and unbinds the USB devices. Runs on the
+# PC from both `dock off` and the watchdog, and does nothing when nothing is
+# docked.
 read -r -d '' PC_RELEASE <<'EOF' || true
 state="/run/user/$(id -u)/dock"
 [ -s "$state/watchdog.pid" ] && kill -- -"$(cat "$state/watchdog.pid")" 2>/dev/null
 [ -f "$state/viewers.pids" ] && while read -r pid; do kill -- -"$pid"; done <"$state/viewers.pids" 2>/dev/null
 [ -s "$state/pulse-module" ] && pactl unload-module "$(cat "$state/pulse-module")"
+[ -s "$state/mixer.card" ] && alsactl --file "$state/mixer.state" restore "$(cat "$state/mixer.card")"
+[ -s "$state/volumes" ] && while read -r sink mute volumes; do
+  read -ra volumes <<<"$volumes"
+  pactl set-sink-mute "$sink" "$mute"
+  pactl set-sink-volume "$sink" "${volumes[@]}"
+done <"$state/volumes"
 systemctl --user stop warppcs-runner.service 2>/dev/null
 rm -rf "$state"
 exec sudo -n dock-usb stop
@@ -284,6 +291,10 @@ set_card_profile() {
 # which attenuates the headphones, is set to 0 dB; volume is then the laptop's
 # alone.
 #
+# The PC's levels are saved first, its whole mixer and the volume and mute of
+# both outputs, which the laptop's tunnel sinks set while docked; PC_RELEASE
+# restores them, so undocked the PC sounds as it did before.
+#
 # The laptop's own card is switched off meanwhile, so only the PC's devices are
 # offered while docked; `off` restores its profile, so undocked every output and
 # microphone is back.
@@ -292,7 +303,7 @@ set_card_profile() {
 # again, the speakers the first time.
 audio_on() {
   step "audio"
-  pc "$PC_CARD" <<'EOF'
+  pc "$PC_CARD" "$PC_SPEAKERS" "$PC_HEADPHONES" <<'EOF'
 set -e
 state="/run/user/$(id -u)/dock"
 mkdir -p "$state"
@@ -300,6 +311,13 @@ pactl list short modules | grep -q 'module-native-protocol-tcp.*listen=127.0.0.1
   pactl load-module module-native-protocol-tcp listen=127.0.0.1 port=4713 auth-anonymous=true >"$state/pulse-module"
 pactl set-card-profile "$1" pro-audio
 card=$(pactl list cards | awk -v card="$1" '$1 == "Name:" { found = ($2 == card) } found && $1 == "api.alsa.card" { gsub(/"/, "", $3); print $3; exit }')
+for sink in "$2" "$3"; do
+  for _ in $(seq 25); do pactl list short sinks | grep -q "	$sink	" && break; sleep 0.2; done
+  printf '%s %s %s\n' "$sink" "$(pactl get-sink-mute "$sink" | awk '{ print $2 }')" \
+    "$(pactl get-sink-volume "$sink" | grep -oP ':\s*\K[0-9]+(?= /)' | paste -sd' ')"
+done >"$state/volumes"
+alsactl --file "$state/mixer.state" store "$card"
+echo "$card" >"$state/mixer.card"
 amixer -q -c "$card" sset IEC958 on
 amixer -q -c "$card" sset Master 0dB unmute
 EOF
