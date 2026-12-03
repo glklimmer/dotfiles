@@ -3,10 +3,11 @@ set -euo pipefail
 
 usage() {
   cat >&2 <<EOF
-Usage: $(basename "$0") on | off | shutdown | status | docked
+Usage: $(basename "$0") on | off | shutdown | status | docked | reattach
 
   shutdown  undock, then shut the PC down
   docked    exit 0 when docked, 1 otherwise
+  reattach  reset and attach again the PC's USB devices that dropped off
 
 Docks this laptop to the PC over the network, as if its peripherals were
 plugged in here:
@@ -17,7 +18,9 @@ plugged in here:
 
 Everything runs over SSH; nothing new listens on the LAN. One connection
 carries audio, USB/IP and control, a second one only the VNC streams. If
-either ends without "dock off", both sides undock by themselves.
+either ends without "dock off", both sides undock by themselves. A USB device
+that drops off while docked is reset on the PC and attached again by itself,
+up to twice in 10 minutes (logged with tag "dock" in the journal).
 It prefers a direct Ethernet cable between laptop and PC (fixed addresses in
 10.42.0.0/24 next to DHCP, the "dock" NetworkManager connection on both) and
 falls back to Wi-Fi.
@@ -37,6 +40,8 @@ LAYOUT=("HDMI-A-1 0 0" "Virtual-1 1920 0" "eDP-1 1920 1080")
 
 CABLE_PC=10.42.0.2
 WATCHDOG_TIMEOUT=30
+REATTACH_LIMIT=2
+REATTACH_WINDOW=600
 
 PULSE_PORT=24713
 USBIP_PORT=13240
@@ -350,6 +355,78 @@ usb_on() {
   busids=$(ssh -S "$SOCK" "$DOCK_HOST" sudo -n dock-usb start "${DOCK_USB[@]}")
   mapfile -t busids <<<"$busids"
   sudo -n dock-root usb attach "${busids[@]}"
+  touch "$STATE/usb-attached"
+}
+
+##
+# Prints the vid:pid of every device attached over USB/IP.
+attached_usb() {
+  local dev
+  for dev in /sys/bus/usb/devices/*; do
+    [ -f "$dev/idVendor" ] || continue
+    [[ "$(readlink -f "$dev")" == */vhci_hcd.* ]] || continue
+    echo "$(<"$dev/idVendor"):$(<"$dev/idProduct")"
+  done
+}
+
+##
+# Prints the DOCK_USB devices that are not attached over USB/IP.
+missing_usb() {
+  local attached id
+  attached=$(attached_usb)
+  for id in "${DOCK_USB[@]}"; do
+    grep -qx "$id" <<<"$attached" || echo "$id"
+  done
+}
+
+##
+# Attaches again the DOCK_USB devices that dropped off, e.g. when the PC's
+# usbip-host could not allocate a transfer buffer for the webcam and closed its
+# connection, which leaves the device there in an error state usbipd refuses to
+# export. dock-usb resets those devices first. Every step checks its own
+# status, since callers run this as a condition, where set -e does not apply.
+reattach() {
+  local missing busids
+  missing=$(missing_usb)
+  [ -n "$missing" ] || return 0
+  mapfile -t missing <<<"$missing"
+  echo "reattaching ${missing[*]}"
+  busids=$(timeout 60 ssh -S "$SOCK" "$DOCK_HOST" sudo -n dock-usb reset "${missing[@]}") || return 1
+  mapfile -t busids <<<"$busids"
+  sudo -n dock-root usb attach "${busids[@]}" || return 1
+  echo "reattached ${missing[*]} (bus IDs ${busids[*]})"
+}
+
+##
+# Waits for either SSH master to end, then undocks. Meanwhile, once usb_on has
+# attached the devices, any that dropped off are attached again, at most
+# REATTACH_LIMIT times within REATTACH_WINDOW seconds and 10 s apart. Beyond
+# that the devices stay detached until `dock reattach`: a device that keeps
+# dropping off points at a fault on the PC (its usbip-host has crashed the
+# kernel on a webcam that fell into its firmware-update mode), which further
+# resets only make worse.
+await_disconnect() {
+  local next=0 attempts=() t gave_up=
+  while kill -0 "$1" 2>/dev/null && kill -0 "$2" 2>/dev/null; do
+    if [ -e "$STATE/usb-attached" ] && [ "$SECONDS" -ge "$next" ] && [ -n "$(missing_usb)" ]; then
+      local recent=()
+      for t in "${attempts[@]}"; do
+        [ $((SECONDS - t)) -lt "$REATTACH_WINDOW" ] && recent+=("$t")
+      done
+      attempts=("${recent[@]}")
+      if [ "${#attempts[@]}" -lt "$REATTACH_LIMIT" ]; then
+        gave_up=
+        attempts+=("$SECONDS")
+        reattach 2>&1 | logger -t dock || logger -t dock "reattaching failed"
+      elif [ -z "$gave_up" ]; then
+        gave_up=1
+        logger -t dock "$REATTACH_LIMIT reattach attempts within $REATTACH_WINDOW s; leaving $(missing_usb | paste -sd' ') detached, run: dock reattach"
+      fi
+      next=$((SECONDS + 10))
+    fi
+    sleep 2
+  done
+  off
 }
 
 on() {
@@ -427,11 +504,13 @@ case "${1:-}" in
   on) on ;;
   off) off ;;
   shutdown) off shutdown ;;
-  await-disconnect)
-    while kill -0 "$2" 2>/dev/null && kill -0 "$3" 2>/dev/null; do sleep 2; done
-    off
-    ;;
+  await-disconnect) await_disconnect "$2" "$3" ;;
   status) status ;;
   docked) connected ;;
+  reattach)
+    connected || die "not docked"
+    [ -n "$(missing_usb)" ] || { echo "all USB devices attached"; exit 0; }
+    reattach || die "reattaching failed"
+    ;;
   *) usage ;;
 esac
