@@ -2,7 +2,30 @@
   "permissions": {
     "allow": [
       "Bash(pan.do)",
-      "Bash(script/pan.do)"
+      "Bash(script/pan.do)",
+      "Read(~/denteo/dental-claude-environments/**)",
+      "Edit(~/denteo/dental-claude-environments/**)",
+      "Read(~/denteo/dhc/**)",
+      "Read(~/denteo/mrview/**)",
+      "Read(~/denteo/claude-plugins/**)",
+      "Read(~/denteo/handoffs/**)",
+      "Edit(~/denteo/handoffs/**)",
+      "Read(~/.claude/human-review/**)",
+      "Edit(~/.claude/human-review/**)",
+      "Read(~/.claude/plugins/**)",
+      "Read(~/.claude/skills/**)",
+      "Read(~/.claude/projects/**)",
+      "Read(~/.cache/claude-scratch/**)",
+      "Edit(~/.cache/claude-scratch/**)",
+      "Read(//tmp/**)",
+      "Edit(//tmp/**)",
+      "Read(~/development/warppcs/**)",
+      "Edit(~/development/warppcs/**)",
+      "Read(~/development/handoffs/**)",
+      "Edit(~/development/handoffs/**)",
+      "Read(~/scripts/warppcs/**)",
+      "Read(~/.cargo/registry/**)",
+      "Read(~/.cargo/git/**)"
     ],
     "ask": [
       "Bash(*pan.do *)",
@@ -87,5 +110,6 @@
     "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/context-hint",
     "SUDO_ASKPASS": "/home/noodles/.local/bin/sudo-askpass",
     "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1"
-  }
+  },
+  "bashEditDiffEnabled": false
 }
