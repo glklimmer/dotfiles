@@ -537,7 +537,10 @@ mkdir -p ~/Development/warppcs-tests ~/Development/.kache-cache ~/.cache
 # target dir on the Development partition, and releases cross-compile with
 # cargo-xwin, whose MSVC SDK cache lives there too. The runner updates itself, so only a
 # missing one is downloaded. Lingering keeps the user manager, and with it the
-# runner, alive without a login session.
+# runner, alive without a login session. The runner's run.sh keeps the listener
+# in the foreground of a bash loop, which holds back the SIGINT systemd sends it
+# until the listener exits, so stopping would wait out TimeoutStopSec;
+# RUNNER_MANUALLY_TRAP_SIG makes run.sh pass the signal on to the listener.
 dock_pc_ci_runner() {
   local host="$1" repo=glklimmer/warppcs version token login
   if ! ssh "$host" 'test -f ~/Development/actions-runner/.runner'; then
@@ -571,8 +574,10 @@ Description=GitHub Actions runner for warppcs, started by dock
 [Service]
 WorkingDirectory=%h/Development/actions-runner
 ExecStart=%h/Development/actions-runner/run.sh
+Environment=RUNNER_MANUALLY_TRAP_SIG=1
 KillMode=mixed
 KillSignal=SIGINT
+SuccessExitStatus=130
 TimeoutStopSec=30
 Nice=10
 UNIT
