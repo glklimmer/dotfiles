@@ -9,13 +9,29 @@ Done with a worktree: run inside an nt window after quitting claude. Removes
 the worktree this shell stands in through its repo's own cleanup
 (pan.do code:cleanup for dental, bin/ws cleanup --force for dhc,
 so branches still waiting on auto-merge go too; git worktree remove
-for warppcs) and closes the tmux window once that succeeds. On failure the
-window stays open with the error.
+for warppcs, plus its test mirror on the PC when docked) and closes the
+tmux window once that succeeds. On failure the window stays open with the
+error.
 EOF
   exit 1
 }
 
 [ $# -eq 0 ] || usage
+
+##
+# Deletes the PC's test mirror of a warppcs worktree (see ~/scripts/warppcs/cargo)
+# while the laptop is docked, unless its tests are running. Undocked, the
+# shim's next docked run drops it instead. Never fails dw.
+remove_pc_mirror() {
+  local sock="${XDG_RUNTIME_DIR:-/run/user/$UID}/dock/ssh.sock"
+  local host="${DOCK_HOST:-$(sed -n 's/^export DOCK_HOST=//p' "$HOME/.zshrc.local" 2>/dev/null)}"
+  [ -n "$host" ] && [ -S "$sock" ] && ssh -S "$sock" -O check "$host" 2>/dev/null || return 0
+  ssh -S "$sock" "$host" bash -s -- "$1" <<'EOF' || echo "dw: could not remove the PC's test mirror of $1" >&2
+d=~/Development/warppcs-tests/$1
+[ -d "$d" ] || exit 0
+flock -n "$d/.cargo-shim.lock" rm -rf "$d"
+EOF
+}
 
 if [ -z "${TMUX_PANE:-}" ]; then
   echo "Error: must be run inside a tmux session." >&2
@@ -45,6 +61,7 @@ case "$common" in
     branch=$(git branch --show-current)
     git -C "$main" worktree remove "$top"
     [ -z "$branch" ] || git -C "$main" branch -d "$branch" || true
+    remove_pc_mirror "$(basename "$top")"
     ;;
   *)
     echo "Error: $top is not a dental, dhc or warppcs worktree." >&2
