@@ -23,4 +23,4 @@ description: Investigate a #support Slack thread or Zendesk ticket about a pract
    - One idea per paragraph, no intro, no cross-references to other tickets, no justification of alternatives, no proof section. Hedge what isn't proven ("probably", "seems").
    - Literal characters, codes and field names in inline code, so Slack keeps them. Straight quotes.
 
-   Iterate on the text in chat; after a yes, save it once with `slack_send_message_draft` in the thread (Slack keeps one draft per channel and the tool can't edit it).
+   Open the draft with `printf '%s' "$draft" | draft-edit "<thread>"` (shell timeout 2 hours), never only in chat: exit 0 is the yes and its stdout the text to save verbatim, exit 1 discarded, exit 3 wait for the user in chat. Show it in chat only when `draft-edit` can't run. After the yes, save it once with `slack_send_message_draft` in the thread (Slack keeps one draft per channel and the tool can't edit it).
