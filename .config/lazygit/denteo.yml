@@ -1,5 +1,5 @@
 services:
-  "git.panter.ch": "gitlab:git.panter.ch"
+  "git.denteo.dev": "gitlab:git.denteo.dev"
 
 customCommands:
   - key: "o"
