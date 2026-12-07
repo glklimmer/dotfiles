@@ -13,7 +13,7 @@ starting another. The port is the one that checkout's puma listens on, since
 bin/dev may move off a taken port. Once it answers, the app opens in a new
 Firefox tab at http://<DENTEO_SUBDOMAIN>.localhost:<port>, the subdomain coming
 from .env.development.local when it sets one. Bound to prefix + t in tmux for
-git.panter.ch panes.
+git.denteo.dev panes.
 EOF
   exit 1
 }

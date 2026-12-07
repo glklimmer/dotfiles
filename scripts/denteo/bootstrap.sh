@@ -16,9 +16,9 @@ DENTEO_CLAUDE_PLUGINS=(
   sentry-cli@claude-plugins-official
 )
 
-DENTEO_REPOS=(panter/dental denteo/dhc)
+DENTEO_REPOS=(denteo/dental denteo/dhc)
 
-GITLAB_HOST=git.panter.ch
+GITLAB_HOST=git.denteo.dev
 
 denteo_git_identity() {
   [ -f "$HOME/.gitconfig-denteo" ] && return
