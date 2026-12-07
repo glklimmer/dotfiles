@@ -82,5 +82,12 @@ function open() {
 	gio open "$@"
 }
 
+# Android SDK for the warppcs Android build (~/scripts/warppcs/bootstrap.sh)
+if [ -d ~/Android/Sdk ]; then
+	export ANDROID_HOME=~/Android/Sdk
+	export ANDROID_NDK_HOME=$(ls -d ~/Android/Sdk/ndk/* 2>/dev/null | sort -V | tail -1)
+	export PATH="$PATH:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin"
+fi
+
 # Machine-local config and secrets, not tracked in dotfiles
 [ -f ~/.zshrc.local ] && source ~/.zshrc.local

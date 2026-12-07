@@ -10,7 +10,7 @@
 # xvfb, x11-utils (xwininfo) and mesa-vulkan-drivers (lavapipe) run the game
 # off-screen for scripts/screenshot.sh.
 WARPPCS_APT_PACKAGES=(steam-installer clang libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
-  xvfb x11-utils mesa-vulkan-drivers)
+  xvfb x11-utils mesa-vulkan-drivers docker.io docker-buildx docker-compose-v2)
 
 WARPPCS_FLATPAKS=(com.discordapp.Discord)
 
@@ -71,6 +71,38 @@ warppcs_aseprite() {
   NEXT_STEPS+=("confirm the Aseprite install in Steam, then re-run bootstrap to set up its launcher")
 }
 
+ANDROID_SDK_DIR="$HOME/Android/Sdk"
+ANDROID_CMDLINE_TOOLS=17093898
+ANDROID_PACKAGES=(platform-tools platforms/android-36 build-tools/36.0.0 ndk/30.0.16248370
+  emulator system-images/android-36/google_apis/x86_64)
+
+##
+# Installs what the Android build of the game needs: the SDK command-line
+# tools, the packages in ANDROID_PACKAGES (API 36 matches the games-activity
+# 4.4.0 that Bevy's android-activity expects), a "warppc" emulator, the Rust
+# Android targets and cargo-ndk. The JDK comes from mise (java in
+# ~/.config/mise/config.toml).
+warppcs_android() {
+  local tools="$ANDROID_SDK_DIR/cmdline-tools/latest/bin" tmp
+  if [ ! -x "$tools/android" ]; then
+    tmp="$(mktemp -d)"
+    curl -fsSL -o "$tmp/tools.zip" \
+      "https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CMDLINE_TOOLS}_latest.zip"
+    unzip -q "$tmp/tools.zip" -d "$tmp"
+    mkdir -p "$ANDROID_SDK_DIR/cmdline-tools"
+    mv "$tmp/cmdline-tools" "$ANDROID_SDK_DIR/cmdline-tools/latest"
+    rm -rf "$tmp"
+  fi
+  export JAVA_HOME
+  JAVA_HOME="$("$HOME/.local/bin/mise" where java)"
+  "$tools/android" sdk --sdk="$ANDROID_SDK_DIR" install "${ANDROID_PACKAGES[@]}"
+  "$tools/avdmanager" list avd -c | grep -qx warppc ||
+    echo no | "$tools/avdmanager" create avd -n warppc -d pixel_7 \
+      -k "system-images;android-36;google_apis;x86_64"
+  rustup target add aarch64-linux-android x86_64-linux-android
+  has cargo-ndk || RUSTC_WRAPPER= cargo install cargo-ndk --locked
+}
+
 setup_warppcs() {
   step "warppcs"
   if ! dpkg --print-foreign-architectures | grep -qx i386; then
@@ -78,8 +110,10 @@ setup_warppcs() {
     sudo apt-get update
   fi
   sudo apt-get install -y "${WARPPCS_APT_PACKAGES[@]}"
+  id -nG "$USER" | grep -qw docker || sudo usermod -aG docker "$USER"
   install_flatpaks "${WARPPCS_FLATPAKS[@]}"
   mkdir -p "$(dirname "$WARPPCS_DIR")"
   [ -d "$WARPPCS_DIR" ] || git clone git@github.com:glklimmer/warppcs.git "$WARPPCS_DIR"
   warppcs_aseprite
+  warppcs_android
 }
