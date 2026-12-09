@@ -207,11 +207,13 @@ wait_for_port() {
 ##
 # Fake outputs on the laptop, each streamed by wayvnc to a fullscreen viewer on
 # one PC monitor. The PC gets no input from its own mouse meanwhile, so GNOME is
-# inhibited from blanking or suspending, which would cut the dock off. Over the
-# cable the viewers ask for lossless frames; over Wi-Fi a playing video would
-# then fill the link, so they allow JPEG. wayvnc's encoder (neatvnc) then
-# sends every changed tile as JPEG, text included, at quality 8 with halved
-# colour resolution.
+# inhibited from blanking or suspending, which would cut the dock off.
+# The viewers allow JPEG, which wayvnc's encoder (neatvnc) then applies to every
+# changed tile, text included. Over the cable they ask for quality 9: JPEG at
+# quality 100 with full colour resolution, hard to tell from lossless and much
+# faster to encode than lossless zlib, which takes 20-33 ms a frame while
+# scrolling and so drops to 30-50 fps. Over Wi-Fi they ask for quality 8 with halved colour
+# resolution, so a playing video does not fill the link.
 # wayvnc sends at most 30 frames per second by default, which holds back every
 # moving frame, the pointer included since it is drawn into the frame, by up to
 # 33 ms. Over the cable it sends 60, the outputs' refresh rate; Wi-Fi keeps 30,
@@ -236,7 +238,7 @@ monitors_on() {
   for i in "${!VNC_PORTS[@]}"; do wait_for_port "${VNC_PORTS[$i]}"; done
   pc "$(route)" "${VNC_PORTS[@]}" <<'EOF'
 set -e
-quality=(-NoJPEG)
+quality=(-QualityLevel=9)
 [ "$1" = wifi ] && quality=(-QualityLevel=8)
 shift
 state="/run/user/$(id -u)/dock"
