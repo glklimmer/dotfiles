@@ -312,7 +312,8 @@ install_rust() {
   # shellcheck source=/dev/null
   . "$HOME/.cargo/env"
   has sccache || RUSTC_WRAPPER= cargo install sccache --locked
-  has kache || RUSTC_WRAPPER= cargo install kache --locked
+  rustup update stable --no-self-update
+  RUSTC_WRAPPER= cargo +stable install kache --locked
   kache config set cache.fallback sccache >/dev/null
   cargo install --list | grep -q "^alacritty .*ayosec/alacritty?branch=graphics" ||
     cargo install --locked --force --git "$ALACRITTY_GRAPHICS_REPO" --branch graphics alacritty
@@ -523,10 +524,8 @@ dock_pc_test_runner() {
 mkdir -p ~/Development/warppcs-tests ~/Development/.kache-cache ~/.cache
 [ -e ~/.cache/kache ] || ln -s ~/Development/.kache-cache ~/.cache/kache
 [ -x ~/.cargo/bin/rustup ] || curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path
-[ -x ~/.cargo/bin/kache ] || {
-  ~/.cargo/bin/rustup update stable --no-self-update
-  RUSTC_WRAPPER= ~/.cargo/bin/cargo +stable install kache --locked
-}'
+~/.cargo/bin/rustup update stable --no-self-update
+RUSTC_WRAPPER= ~/.cargo/bin/cargo +stable install kache --locked'
 }
 
 ##
