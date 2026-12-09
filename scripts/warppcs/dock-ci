@@ -15,7 +15,10 @@
 #        runner itself is stopped by the dock's PC release.
 #
 # The runner's target dir is wiped on `on` once it outgrows MAX_TARGET_GIB;
-# kache refills it.
+# kache refills it. MAX_TARGET_GIB leaves room on the PC's 144 GiB Development
+# partition for kache's 30 GiB cache and the test mirrors; kache's free-space
+# recovery (see dock_pc_test_runner in ~/scripts/bootstrap) keeps 15 GiB free
+# between wipes.
 #
 # Only the repo owner may write variables. A collaborator sets
 # WARPPCS_CI_VARIABLE_TOKEN to a fine-grained token of the owner limited to
@@ -26,7 +29,7 @@ set -euo pipefail
 
 REPO=glklimmer/warppcs
 UNIT=warppcs-runner.service
-MAX_TARGET_GIB=40
+MAX_TARGET_GIB=50
 REQUEUE_TIMEOUT=1200
 
 DOCK_SOCK="${XDG_RUNTIME_DIR:-/run/user/$UID}/dock/ssh.sock"

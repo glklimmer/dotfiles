@@ -518,14 +518,21 @@ dock_wifi_powersave_check() {
 ##
 # Prepares the PC to run warppcs tests for ~/scripts/warppcs/cargo while
 # docked: rustup, kache with its store on the Development partition beside the
-# test mirrors (so restores can hardlink), and the mirror directory.
+# test mirrors (so restores can hardlink), and the mirror directory. The cache
+# gets 30 GiB, since the default 5% of the partition keeps evicting what the
+# mirrors and the CI runner share; free-space recovery keeps 15 GiB free by
+# evicting cache entries and deleting targets no build used for a day, so
+# the cache, the mirrors and the runner's target dir can't fill the partition.
 dock_pc_test_runner() {
   ssh "$1" 'set -e
 mkdir -p ~/Development/warppcs-tests ~/Development/.kache-cache ~/.cache
 [ -e ~/.cache/kache ] || ln -s ~/Development/.kache-cache ~/.cache/kache
 [ -x ~/.cargo/bin/rustup ] || curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path
 ~/.cargo/bin/rustup update stable --no-self-update
-RUSTC_WRAPPER= ~/.cargo/bin/cargo +stable install kache --locked'
+RUSTC_WRAPPER= ~/.cargo/bin/cargo +stable install kache --locked
+~/.cargo/bin/kache config set cache.local_max_size 30GiB --global >/dev/null
+~/.cargo/bin/kache config set cache.auto_recover_targets true --global >/dev/null
+~/.cargo/bin/kache config set cache.auto_recover_min_free_bytes 15GiB --global >/dev/null'
 }
 
 ##
