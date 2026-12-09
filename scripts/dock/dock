@@ -209,8 +209,9 @@ wait_for_port() {
 # one PC monitor. The PC gets no input from its own mouse meanwhile, so GNOME is
 # inhibited from blanking or suspending, which would cut the dock off. Over the
 # cable the viewers ask for lossless frames; over Wi-Fi a playing video would
-# then fill the link, so they allow JPEG, which TigerVNC applies only to
-# many-coloured regions such as video and leaves text lossless.
+# then fill the link, so they allow JPEG. wayvnc's encoder (neatvnc) then
+# sends every changed tile as JPEG, text included, at quality 8 with halved
+# colour resolution.
 # wayvnc sends at most 30 frames per second by default, which holds back every
 # moving frame, the pointer included since it is drawn into the frame, by up to
 # 33 ms. Over the cable it sends 60, the outputs' refresh rate; Wi-Fi keeps 30,
