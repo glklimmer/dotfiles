@@ -16,11 +16,11 @@ timeout_seconds=3600
 # Opens the editor pane for $1 and prints its id. Drafts share rows of two under
 # the calling pane: a new draft joins a row that has a single pane, otherwise it
 # starts a new row right below the chat. The pane is as tall as the draft, between
-# 8 lines and half the calling pane.
+# 11 lines and half the calling pane.
 open_pane() {
-  lines=$(($(wc -l < "$1/draft.md") + 3))
+  lines=$(($(wc -l < "$1/draft.md") + 6))
   half=$(($(tmux display -p -t "$TMUX_PANE" '#{pane_height}') / 2))
-  height=$(( lines < 8 ? 8 : lines > half ? half : lines ))
+  height=$(( lines < 11 ? 11 : lines > half ? half : lines ))
   width=$(tmux display -p -t "$TMUX_PANE" '#{pane_width}')
   (
     flock 9
