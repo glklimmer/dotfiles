@@ -211,18 +211,23 @@ wait_for_port() {
 # cable the viewers ask for lossless frames; over Wi-Fi a playing video would
 # then fill the link, so they allow JPEG, which TigerVNC applies only to
 # many-coloured regions such as video and leaves text lossless.
+# wayvnc sends at most 30 frames per second by default, which holds back every
+# moving frame, the pointer included since it is drawn into the frame, by up to
+# 33 ms. Over the cable it sends 60, the outputs' refresh rate; Wi-Fi keeps 30,
+# since twice the frames of a playing video would crowd out audio and USB/IP.
 monitors_on() {
   step "monitors"
   sudo -n dock-root monitors on
   wait_for_outputs
-  local output entry name x y i
+  local output entry name x y i fps=30
+  [ "$(route)" = cable ] && fps=60
   for output in "${OUTPUTS[@]}"; do cosmic-randr mode "$output" 1920 1080; done
   for entry in "${LAYOUT[@]}"; do
     read -r name x y <<<"$entry"
     cosmic-randr position "$name" "$x" "$y"
   done
   for i in "${!OUTPUTS[@]}"; do
-    setsid wayvnc --disable-input --render-cursor --output "${OUTPUTS[$i]}" \
+    setsid wayvnc --disable-input --render-cursor --max-fps="$fps" --output "${OUTPUTS[$i]}" \
       --socket "$STATE/wayvnc-$i.sock" 127.0.0.1 "${VNC_PORTS[$i]}" \
       >"$STATE/wayvnc-$i.log" 2>&1 </dev/null &
     echo $! >>"$STATE/wayvnc.pids"
