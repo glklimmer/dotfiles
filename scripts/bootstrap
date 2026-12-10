@@ -666,13 +666,19 @@ setup_dock() {
   dock_pc_audio "$host"
   dock_pc_test_runner "$host"
   dock_pc_ci_runner "$host"
+  local memory=/etc/sysctl.d/60-dock-memory.conf
   ssh "$host" "cmp -s - /usr/local/sbin/dock-usb && test -f /etc/sudoers.d/dock-usb &&
+    test \"\$(cat $memory 2>/dev/null)\" = $(printf '%q' "$(cat "$HOME/scripts/dock/pc-memory.conf")") &&
     nmcli -t -f NAME connection show | grep -qx dock && $(dock_wifi_powersave_check)" <"$HOME/scripts/dock/dock-usb" && return
   scp -q "$HOME/scripts/dock/dock-usb" "$host:/tmp/dock-usb"
+  scp -q "$HOME/scripts/dock/pc-memory.conf" "$host:/tmp/dock-memory.conf"
   local remote
   remote="set -e
 sudo apt-get install -y ${DOCK_PC_PACKAGES[*]}
 $(root_helper_install dock-usb)
+sudo install -o root -g root -m 644 /tmp/dock-memory.conf $memory
+rm /tmp/dock-memory.conf
+sudo sysctl -q -p $memory
 nmcli -t -f NAME connection show | grep -qx dock || sudo $(dock_cable_connection 10.42.0.2/24)
 sudo nmcli connection up dock 2>/dev/null || true
 $(dock_wifi_powersave_off)"

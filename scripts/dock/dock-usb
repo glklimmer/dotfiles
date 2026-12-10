@@ -8,10 +8,6 @@
 #                       the PC) and print their bus IDs. usbipd cannot bind to
 #                       localhost and has no authentication, so a firewall rule
 #                       keeps it reachable only through the laptop's SSH tunnel.
-#   reset <vid:pid>...  Re-export these devices after their export broke, e.g.
-#                       usbip-host left in its error state once the laptop's
-#                       connection to it failed: each is handed back to the PC,
-#                       exported again and its (possibly new) bus ID printed.
 #   stop                Hand every exported device back to the PC.
 #   poweroff            Shut the PC down. Polkit asks for a password when logind
 #                       is called from an SSH session, so the laptop's
@@ -48,8 +44,6 @@ tool() {
   fi
 }
 
-##
-# Prints the bus ID of the device with this vid:pid; fails when none is plugged in.
 busid_of() {
   local dev
   for dev in /sys/bus/usb/devices/*; do
@@ -59,32 +53,27 @@ busid_of() {
       return
     fi
   done
-  return 1
-}
-
-validate_ids() {
-  local id
-  for id in "$@"; do
-    [[ "$id" =~ ^[0-9a-f]{4}:[0-9a-f]{4}$ ]] || die "invalid vid:pid $id"
-  done
+  die "no USB device $1"
 }
 
 start() {
   local id busid usbip
-  validate_ids "$@"
+  for id in "$@"; do
+    [[ "$id" =~ ^[0-9a-f]{4}:[0-9a-f]{4}$ ]] || die "invalid vid:pid $id"
+  done
   usbip=$(tool usbip)
   modprobe usbip-host
   iptables -C "${FIREWALL[@]}" &>/dev/null || iptables -I "${FIREWALL[@]}"
   pgrep -x usbipd >/dev/null || quiet "$(tool usbipd)" -D -4 --tcp-port "$PORT"
   for id in "$@"; do
-    busid=$(busid_of "$id") || die "no USB device $id"
+    busid=$(busid_of "$id")
     [ -e "/sys/bus/usb/drivers/usbip-host/$busid" ] || quiet "$usbip" bind -b "$busid"
     echo "$busid"
   done
 }
 
 ##
-# Hands an exported device back by unplugging and replugging it in software:
+# Hands every exported device back by unplugging and replugging it in software:
 # its port is disabled and re-enabled, so the PC enumerates it from scratch.
 # A USB 3 port shares its socket with a USB 2 peer port, so both are disabled
 # together; with only one disabled, a device such as the Logitech StreamCam
@@ -96,48 +85,18 @@ start() {
 # The bus ID is dropped from usbip-host's match list first, or usbip-host would
 # claim the device again when it reappears. match_busid takes the bus ID
 # verbatim, so a trailing newline makes it fail with "No such device".
-release() {
-  local busid=$1 dev=/sys/bus/usb/drivers/usbip-host/$1 port ports
-  ports=("$(readlink -f "$dev/port")")
-  [ -e "${ports[0]}/peer" ] && ports+=("$(readlink -f "${ports[0]}/peer")")
-  printf '%s' "$busid" >/sys/bus/usb/drivers/usbip-host/unbind
-  printf 'del %s' "$busid" >/sys/bus/usb/drivers/usbip-host/match_busid
-  for port in "${ports[@]}"; do echo 1 >"$port/disable"; done
-  sleep 0.5
-  for port in "${ports[@]}"; do echo 0 >"$port/disable"; done
-}
-
-##
-# Hands the devices back as `release` does and exports them again once they
-# have re-enumerated, waiting up to 10 s each. Their bus IDs are looked up
-# afresh, since a device may come back on another port. An export usbipd
-# would refuse (usbip_status other than 1, available) fails the reset.
-reset() {
-  local id busid
-  validate_ids "$@"
-  for id in "$@"; do
-    busid=$(busid_of "$id") || continue
-    [ -e "/sys/bus/usb/drivers/usbip-host/$busid" ] && release "$busid"
-  done
-  for id in "$@"; do
-    for _ in $(seq 50); do
-      busid_of "$id" >/dev/null && break
-      sleep 0.2
-    done
-  done
-  local busids
-  busids=$(start "$@")
-  for busid in $busids; do
-    [ "$(cat "/sys/bus/usb/devices/$busid/usbip_status")" = 1 ] || die "$busid is not available for export"
-  done
-  echo "$busids"
-}
-
 stop() {
-  local dev
+  local dev busid port ports
   for dev in /sys/bus/usb/drivers/usbip-host/*-*; do
     [ -e "$dev" ] || continue
-    release "$(basename "$dev")"
+    busid=$(basename "$dev")
+    ports=("$(readlink -f "$dev/port")")
+    [ -e "${ports[0]}/peer" ] && ports+=("$(readlink -f "${ports[0]}/peer")")
+    printf '%s' "$busid" >/sys/bus/usb/drivers/usbip-host/unbind
+    printf 'del %s' "$busid" >/sys/bus/usb/drivers/usbip-host/match_busid
+    for port in "${ports[@]}"; do echo 1 >"$port/disable"; done
+    sleep 0.5
+    for port in "${ports[@]}"; do echo 0 >"$port/disable"; done
   done
   pkill -x usbipd || true
   iptables -D "${FIREWALL[@]}" 2>/dev/null || true
@@ -145,8 +104,7 @@ stop() {
 
 case "${1:-}" in
   start) shift; start "$@" ;;
-  reset) shift; reset "$@" ;;
   stop) stop ;;
   poweroff) systemctl poweroff --no-block ;;
-  *) die "usage: start <vid:pid>... | reset <vid:pid>... | stop | poweroff" ;;
+  *) die "usage: start <vid:pid>... | stop | poweroff" ;;
 esac
