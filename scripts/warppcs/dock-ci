@@ -15,8 +15,8 @@
 #        runner itself is stopped by the dock's PC release.
 #
 # The runner's target dir is wiped on `on` once it outgrows MAX_TARGET_GIB;
-# kache refills it. MAX_TARGET_GIB leaves room on the PC's 144 GiB Development
-# partition for kache's 40 GiB cache and the test mirrors; kache's free-space
+# kache refills it. MAX_TARGET_GIB leaves room on the PC's 203 GiB Development
+# partition for kache's 50 GiB cache and the test mirrors; kache's free-space
 # recovery (see dock_pc_test_runner in ~/scripts/bootstrap) keeps 15 GiB free
 # between wipes.
 #
