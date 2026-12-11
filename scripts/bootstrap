@@ -260,28 +260,47 @@ setup_thinkpad_media_keys() {
   sudo udevadm trigger --sysname-match='event*'
 }
 
+VOICE_CHAT_KDL=/etc/system76-scheduler/process-scheduler/voice-chat.kdl
+
 ##
-# Keeps voice chat clear while builds saturate the CPU.
+# Prints the system76-scheduler rules that keep voice chat clear while builds
+# saturate the CPU, for VOICE_CHAT_KDL on the laptop and on the dock's PC.
 #
-# Membership in the pipewire group grants the realtime priority that
-# 25-pw-rlimits.conf reserves for it, so PipeWire's audio threads run as
-# SCHED_FIFO instead of competing with builds. Takes effect at next login.
+# The scheduler applies a profile to every process it matches, every minute and
+# at each exec, and doing so resets every thread to SCHED_OTHER. That would
+# take back the realtime priority PipeWire's audio threads get at startup
+# (through the pipewire group's rlimits or rtkit), so pipewire and
+# pipewire-pulse are exceptions it leaves alone; PipeWire's own module-rt then
+# sets their nice level and SCHED_FIFO.
 #
-# system76-scheduler raises PipeWire clients only when it sees them through
+# The scheduler raises PipeWire clients only when it sees them through
 # PipeWire, which misses the Discord Flatpak, so Discord joins the recording
 # profile (nice -9) by process name like Mumble and Zoom.
-setup_voice_priority() {
-  step "voice chat priority"
-  id -nG "$USER" | grep -qw pipewire || sudo usermod -aG pipewire "$USER"
-  local file=/etc/system76-scheduler/process-scheduler/voice-chat.kdl
-  local content='assignments {
+voice_chat_kdl() {
+  cat <<'EOF'
+assignments {
 	recording {
 		Discord
 	}
-}'
-  [ "$(cat "$file" 2>/dev/null)" = "$content" ] && return
-  sudo mkdir -p "${file%/*}"
-  echo "$content" | sudo tee "$file" >/dev/null
+}
+
+exceptions {
+	"/usr/bin/pipewire"
+	"/usr/bin/pipewire-pulse"
+}
+EOF
+}
+
+##
+# Installs voice_chat_kdl and grants the pipewire group's realtime rlimits
+# (25-pw-rlimits.conf). Both take effect once PipeWire restarts, at the latest
+# at the next login.
+setup_voice_priority() {
+  step "voice chat priority"
+  id -nG "$USER" | grep -qw pipewire || sudo usermod -aG pipewire "$USER"
+  [ "$(cat "$VOICE_CHAT_KDL" 2>/dev/null)" = "$(voice_chat_kdl)" ] && return
+  sudo mkdir -p "${VOICE_CHAT_KDL%/*}"
+  voice_chat_kdl | sudo tee "$VOICE_CHAT_KDL" >/dev/null
   sudo systemctl restart com.system76.Scheduler
 }
 
@@ -670,6 +689,7 @@ setup_dock() {
   local memory=/etc/sysctl.d/60-dock-memory.conf
   ssh "$host" "cmp -s - /usr/local/sbin/dock-usb && test -f /etc/sudoers.d/dock-usb &&
     test \"\$(cat $memory 2>/dev/null)\" = $(printf '%q' "$(cat "$HOME/scripts/dock/pc-memory.conf")") &&
+    test \"\$(cat $VOICE_CHAT_KDL 2>/dev/null)\" = $(printf '%q' "$(voice_chat_kdl)") &&
     nmcli -t -f NAME connection show | grep -qx dock && $(dock_wifi_powersave_check)" <"$HOME/scripts/dock/dock-usb" && return
   scp -q "$HOME/scripts/dock/dock-usb" "$host:/tmp/dock-usb"
   scp -q "$HOME/scripts/dock/pc-memory.conf" "$host:/tmp/dock-memory.conf"
@@ -680,6 +700,9 @@ $(root_helper_install dock-usb)
 sudo install -o root -g root -m 644 /tmp/dock-memory.conf $memory
 rm /tmp/dock-memory.conf
 sudo sysctl -q -p $memory
+sudo mkdir -p ${VOICE_CHAT_KDL%/*}
+printf '%s\n' $(printf '%q' "$(voice_chat_kdl)") | sudo tee $VOICE_CHAT_KDL >/dev/null
+sudo systemctl restart com.system76.Scheduler
 nmcli -t -f NAME connection show | grep -qx dock || sudo $(dock_cable_connection 10.42.0.2/24)
 sudo nmcli connection up dock 2>/dev/null || true
 $(dock_wifi_powersave_off)"
