@@ -1,4 +1,9 @@
 {
+  "env": {
+    "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/context-hint",
+    "SUDO_ASKPASS": "/home/noodles/.local/bin/sudo-askpass",
+    "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1"
+  },
   "permissions": {
     "allow": [
       "Bash(pan.do)",
@@ -32,40 +37,7 @@
       "Bash(kubectl *denteo-production*)"
     ]
   },
-  "enabledPlugins": {
-    "slack@claude-plugins-official": true,
-    "sentry-cli@claude-plugins-official": true,
-    "tmux-claude-status@tmux-claude-status": true,
-    "lua-lsp@claude-plugins-official": true,
-    "ruby-lsp@claude-plugins-official": true,
-    "rust-analyzer-lsp@claude-plugins-official": true,
-    "pyright-lsp@claude-plugins-official": true,
-    "verification@denteo": true,
-    "quality-gates@denteo": true,
-    "notion@claude-plugins-official": true
-  },
-  "extraKnownMarketplaces": {
-    "tmux-claude-status": {
-      "source": {
-        "source": "directory",
-        "path": "/home/noodles/.config/tmux/plugins/tmux-claude-status"
-      }
-    }
-  },
-  "advisorModel": "fable",
-  "awaySummaryEnabled": false,
-  "pluginConfigs": {
-    "verification@denteo": {
-      "options": {
-        "nerd_font": true
-      }
-    }
-  },
-  "autoMemoryEnabled": false,
-  "skipWorkflowUsageWarning": true,
-  "theme": "auto",
-  "editorMode": "vim",
-  "enableArtifact": false,
+  "disableClaudeAiConnectors": true,
   "skillOverrides": {
     "anthropic-skills:pptx": "off",
     "anthropic-skills:docx": "off",
@@ -106,11 +78,39 @@
     "keybindings-help": "user-invocable-only",
     "anthropic-skills:skill-creator": "user-invocable-only"
   },
-  "disableClaudeAiConnectors": true,
-  "env": {
-    "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/context-hint",
-    "SUDO_ASKPASS": "/home/noodles/.local/bin/sudo-askpass",
-    "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1"
+  "enableArtifact": false,
+  "bashEditDiffEnabled": false,
+  "enabledPlugins": {
+    "slack@claude-plugins-official": true,
+    "sentry-cli@claude-plugins-official": true,
+    "tmux-claude-status@tmux-claude-status": true,
+    "lua-lsp@claude-plugins-official": true,
+    "ruby-lsp@claude-plugins-official": true,
+    "rust-analyzer-lsp@claude-plugins-official": false,
+    "pyright-lsp@claude-plugins-official": true,
+    "verification@denteo": true,
+    "quality-gates@denteo": true,
+    "notion@claude-plugins-official": true
   },
-  "bashEditDiffEnabled": false
+  "extraKnownMarketplaces": {
+    "tmux-claude-status": {
+      "source": {
+        "source": "directory",
+        "path": "/home/noodles/.config/tmux/plugins/tmux-claude-status"
+      }
+    }
+  },
+  "advisorModel": "fable",
+  "awaySummaryEnabled": false,
+  "pluginConfigs": {
+    "verification@denteo": {
+      "options": {
+        "nerd_font": true
+      }
+    }
+  },
+  "autoMemoryEnabled": false,
+  "skipWorkflowUsageWarning": true,
+  "theme": "auto",
+  "editorMode": "vim"
 }
