@@ -315,6 +315,7 @@ install_rust() {
   rustup update stable --no-self-update
   RUSTC_WRAPPER= cargo +stable install kache --locked
   kache config set cache.fallback sccache >/dev/null
+  kache config set cache.local_max_size 80GiB >/dev/null
   cargo install --list | grep -q "^alacritty .*ayosec/alacritty?branch=graphics" ||
     cargo install --locked --force --git "$ALACRITTY_GRAPHICS_REPO" --branch graphics alacritty
   install_alacritty_desktop_entry
