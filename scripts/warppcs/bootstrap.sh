@@ -103,6 +103,16 @@ warppcs_android() {
   has cargo-ndk || RUSTC_WRAPPER= cargo install cargo-ndk --locked
 }
 
+##
+# Links ~/scripts/warppcs/CLAUDE.local.md into the checkout, where Claude Code
+# reads it as personal project instructions, also from the worktrees below it,
+# and keeps it out of git through the checkout's own exclude file.
+warppcs_claude_local() {
+  local exclude="$WARPPCS_DIR/.git/info/exclude"
+  ln -sfn "$HOME/scripts/warppcs/CLAUDE.local.md" "$WARPPCS_DIR/CLAUDE.local.md"
+  grep -qxF /CLAUDE.local.md "$exclude" 2>/dev/null || echo /CLAUDE.local.md >>"$exclude"
+}
+
 setup_warppcs() {
   step "warppcs"
   if ! dpkg --print-foreign-architectures | grep -qx i386; then
@@ -114,6 +124,7 @@ setup_warppcs() {
   install_flatpaks "${WARPPCS_FLATPAKS[@]}"
   mkdir -p "$(dirname "$WARPPCS_DIR")"
   [ -d "$WARPPCS_DIR" ] || git clone git@github.com:glklimmer/warppcs.git "$WARPPCS_DIR"
+  warppcs_claude_local
   warppcs_aseprite
   warppcs_android
 }
