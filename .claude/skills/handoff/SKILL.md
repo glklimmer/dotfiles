@@ -115,9 +115,11 @@ Adapt to the task; omit sections that don't apply. Reference concrete paths as
   skills under `.claude/skills/` the agent must load for this task (e.g.
   `replicon-networking`, `logic-render-split`, `game-feel`, `ui-skin`,
   `warppc-tests`, `rust-style`).
-- Gates match CI: `cargo fmt --all --check`,
+- Gates: `cargo fmt --all --check`,
   `cargo clippy --workspace --all-targets --locked -- -D warnings`,
-  `cargo test --workspace --locked`. Use `cargo check` while iterating.
+  `cargo test -p <crate> --locked` for each crate the change touches or affects.
+  CI runs `cargo test --workspace` on the PR, so never run that locally. Use
+  `cargo check` while iterating.
 - Never-crash rule: no `unwrap`/`expect`/panics in gameplay crates; `-> Result` + `?`.
 - The host also plays, so say whether behaviour must be verified as host, guest or
   both; point at the `run` / `network-benchmark` skills when a live check is needed.
