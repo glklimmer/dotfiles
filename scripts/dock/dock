@@ -14,9 +14,11 @@ plugged in here:
     viewers on the PC's two monitors
   - the PC's speakers, headphones and microphone as laptop audio devices
   - the PC's mouse, keyboard and webcam attached over USB/IP
+  - the PC's notifications shown on the laptop, titled "PC: ..."
 
 Everything runs over SSH; nothing new listens on the LAN. One connection
-carries audio, USB/IP and control, a second one only the VNC streams. If
+carries audio, USB/IP and control, a second one the VNC streams and the PC's
+notifications. If
 either ends without "dock off", both sides undock by themselves. A USB device
 that drops off while docked is logged with tag "dock" in the journal.
 It prefers a direct Ethernet cable between laptop and PC (fixed addresses in
@@ -232,7 +234,7 @@ cable_up() { ip -4 route get "$CABLE_PC" 2>/dev/null | grep -q " dev en"; }
 # Opens two master connections over the cable when possible, else Wi-Fi, where
 # power saving has to be off or every round trip can take ~200 ms. The main one
 # carries pulse and usbipd from the PC plus every remote command; the second one
-# only the VNC ports to the PC. Inside one TCP stream a burst of video frames
+# the VNC ports to the PC and its notifications. Inside one TCP stream a burst of video frames
 # (30-40 MB/s while a video plays) queues ahead of the audio and starves the
 # PC's playback buffer, so audio crackles; as separate streams, fq_codel on the
 # way out interleaves them. HostKeyAlias checks the cable address against the
@@ -606,6 +608,34 @@ connection_on() {
   if [ "$(route)" = cable ]; then detail cable; else detail Wi-Fi; fi
 }
 
+##
+# Shows the PC's notifications on the laptop and closes them on the PC (see
+# dock-notify). It runs over the VNC connection, since sshd allows ten sessions
+# per connection and test runs on the PC take up those of the main one.
+notifications_on() {
+  local dir="/run/user/\$(id -u)/dock"
+  ssh -S "$SOCK" "$DOCK_HOST" "cat >$dir/dock-notify" <"${SELF%/*}/dock-notify"
+  setsid python3 -I "${SELF%/*}/dock-notify" laptop \
+    ssh -S "$VNC_SOCK" "$DOCK_HOST" "exec python3 -I $dir/dock-notify pc" \
+    >"$STATE/notify.log" 2>&1 </dev/null &
+  echo $! >"$STATE/notify.pid"
+  for _ in $(seq 25); do
+    if grep -qx ready "$STATE/notify.log"; then
+      detail "shown on the laptop"
+      return
+    fi
+    sleep 0.2
+  done
+  notifications_off
+  die "the PC's notifications did not come through: $(tail -1 "$STATE/notify.log")"
+}
+
+notifications_off() {
+  [ -s "$STATE/notify.pid" ] || return 0
+  kill -- -"$(cat "$STATE/notify.pid")" 2>/dev/null || true
+  rm -f "$STATE/notify.pid"
+}
+
 usb_off() {
   sudo -n dock-root usb detach
   detail "back on the PC"
@@ -650,7 +680,8 @@ on() {
   connected && die "already docked"
   mkdir -p "$STATE"
   begin "Docking to ${DOCK_HOST#*@}" "run: dock off"
-  local steps=("connection|30|connection_on" "monitors|30|monitors_on" "audio|30|audio_on" "usb|30|usb_on")
+  local steps=("connection|30|connection_on" "monitors|30|monitors_on" "audio|30|audio_on" "usb|30|usb_on"
+    "notify|15|notifications_on|optional")
   ci_available && steps+=("warppcs CI|120|ci on|optional")
   local i label limit fn optional done=() rest=()
   for i in "${!steps[@]}"; do
@@ -690,6 +721,7 @@ off() {
   if ci_available; then run_step "warppcs CI" 120 ci off || failed=$((failed + 1)); fi
   run_step usb 30 usb_off || failed=$((failed + 1))
   run_step audio 30 audio_off || failed=$((failed + 1))
+  notifications_off
   rc=0
   run_step PC "$PC_TIMEOUT" pc_off "${1:-}" || rc=$?
   if [ "$rc" = 124 ]; then

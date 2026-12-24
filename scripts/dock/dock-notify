@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Forwards the PC's desktop notifications to the laptop while docked.
+
+    dock-notify laptop <command>...   run by `dock on`; <command> starts the PC half
+    dock-notify pc                    the PC half, talking over stdin and stdout
+
+The dock's fullscreen viewers cover the PC's desktop and its mouse is attached
+to the laptop, so a notification shown there cannot be dismissed, and GNOME
+keeps critical ones up until they are.
+
+The PC half prints one JSON line per notification. The laptop half shows it and
+answers with its "close" value, on which the PC half closes the original. One
+the laptop could not show is never answered and stays on the PC.
+
+Both halves only use busctl, with notification text passed as plain arguments.
+"""
+
+import html
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+
+FDO = "org.freedesktop.Notifications"
+FDO_PATH = "/org/freedesktop/Notifications"
+GTK = "org.gtk.Notifications"
+GTK_PATH = "/org/gtk/Notifications"
+GTK_URGENCY = {"low": 0, "urgent": 2}
+
+
+def call(*args):
+    """Calls a session bus method and returns the values it replied with."""
+    out = subprocess.run(
+        ["busctl", "--user", "--json=short", "call", "--", *map(str, args)],
+        check=True, capture_output=True, text=True, timeout=10,
+    ).stdout
+    return json.loads(out)["data"] if out.strip() else []
+
+
+def emit(message):
+    print(json.dumps(message), flush=True)
+
+
+def close(target):
+    """Closes a notification on the PC.
+
+    org.freedesktop.Notifications belongs to a proxy that lets only the sender
+    close a notification, so the call goes to GNOME Shell behind it.
+    """
+    if target[0] == "fdo":
+        call("org.gnome.Shell", FDO_PATH, FDO, "CloseNotification", "u", target[1])
+    else:
+        call(GTK, GTK_PATH, GTK, "RemoveNotification", "ss", *target[1:])
+
+
+def close_answered(monitor):
+    """Closes what the laptop answers, and ends the PC half with the connection."""
+    for line in sys.stdin:
+        try:
+            close(json.loads(line))
+        except (ValueError, subprocess.SubprocessError) as error:
+            print(f"could not close {line.strip()}: {error}", file=sys.stderr, flush=True)
+    monitor.kill()
+    os._exit(0)
+
+
+def plain(markup):
+    """The text of a notification body without its markup."""
+    return html.unescape(re.sub(r"</?(?:b|i|u|a|img)(?:\s[^>]*)?/?>", "", markup))
+
+
+def fdo_event(data):
+    _, replaces, icon, title, body, _, hints, _ = data
+    body = plain(body)
+    urgency = hints.get("urgency", {}).get("data", 1)
+    return {"title": title, "body": body, "icon": icon, "urgency": urgency, "replaces": ["fdo", replaces]}
+
+
+def gtk_event(data):
+    app, key, fields = data
+    text = {name: field["data"] for name, field in fields.items()}
+    target = ["gtk", app, key]
+    return {
+        "title": text.get("title", app),
+        "body": text.get("body", ""),
+        "icon": app,
+        "urgency": GTK_URGENCY.get(text.get("priority"), 2 if text.get("urgent") else 1),
+        "replaces": target,
+        "close": target,
+    }
+
+
+def pc():
+    """Watches the session bus for notifications.
+
+    Applications call the proxy, which calls GNOME Shell with a "sender-pid"
+    hint added. Only that second call is used, since the shell's reply to it
+    carries the ID. GTK applications name their notifications themselves and
+    ask for no reply.
+
+    The process leads its own group and is listed in viewers.pids, so the PC
+    ends it with the viewers when it undocks.
+    """
+    runtime = f"/run/user/{os.getuid()}"
+    os.environ.setdefault("XDG_RUNTIME_DIR", runtime)
+    os.environ.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={runtime}/bus")
+    if os.getpgrp() != os.getpid():
+        os.setpgid(0, 0)
+    with open(f"{runtime}/dock/viewers.pids", "a") as pids:
+        print(os.getpid(), file=pids)
+    monitor = subprocess.Popen(
+        [
+            "busctl", "--user", "--json=short", "monitor",
+            f"--match=type='method_call',interface='{FDO}',member='Notify'",
+            f"--match=type='method_call',interface='{GTK}',member='AddNotification'",
+            "--match=type='method_return',sender='org.gnome.Shell'",
+            "--match=type='error',sender='org.gnome.Shell'",
+        ],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    )
+    threading.Thread(target=close_answered, args=(monitor,), daemon=True).start()
+    pending = {}
+    for line in monitor.stdout:
+        if line.startswith("Monitoring"):
+            emit({"ready": True})
+            continue
+        try:
+            message = json.loads(line)
+            data = message.get("payload", {}).get("data")
+            if message.get("member") == "AddNotification":
+                emit(gtk_event(data))
+            elif message.get("member") == "Notify":
+                if "sender-pid" in data[6]:
+                    pending[message["sender"], message["cookie"]] = fdo_event(data)
+            else:
+                event = pending.pop((message.get("destination"), message.get("reply_cookie")), None)
+                if event and message["type"] == "method_return":
+                    emit({**event, "close": ["fdo", data[0]]})
+        except (ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
+            print(f"skipped a message: {error!r}", file=sys.stderr, flush=True)
+
+
+def laptop(command):
+    """Shows what the PC half reports, and answers what was shown.
+
+    An update to a notification replaces the one shown for it. A critical one
+    stays until dismissed, for which COSMIC needs an explicit timeout of 0.
+    COSMIC shows entities literally and drops a body's text from a "<" on, so
+    a similar character stands in for it.
+    """
+    remote = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    shown = {}
+    for line in remote.stdout:
+        try:
+            event = json.loads(line)
+            if "ready" in event:
+                print("ready", flush=True)
+                continue
+            shown[tuple(event["close"])] = call(
+                FDO, FDO_PATH, FDO, "Notify", "susssasa{sv}i",
+                "PC", shown.get(tuple(event["replaces"]), 0), event["icon"] or "computer",
+                f"PC: {event['title']}", event["body"].replace("<", "‹"), 0, 1, "urgency", "y", event["urgency"], 0 if event["urgency"] == 2 else -1,
+            )[0]
+        except (ValueError, KeyError, IndexError, subprocess.SubprocessError) as error:
+            print(f"left on the PC: {error}: {line.strip()[:500]}", flush=True)
+            continue
+        remote.stdin.write(json.dumps(event["close"]) + "\n")
+        remote.stdin.flush()
+    print(f"the PC half ended with status {remote.wait()}", flush=True)
+
+
+if sys.argv[1:] == ["pc"]:
+    pc()
+elif sys.argv[1:2] == ["laptop"] and sys.argv[2:]:
+    laptop(sys.argv[2:])
+else:
+    sys.exit(__doc__)
