@@ -14,11 +14,7 @@
 #        ~/.local/state/dock/ci.log, so `dock off` never waits on it. The
 #        runner itself is stopped by the dock's PC release.
 #
-# The runner's target dir is wiped on `on` once it outgrows MAX_TARGET_GIB;
-# kache refills it. MAX_TARGET_GIB leaves room on the PC's 203 GiB Development
-# partition for kache's 70 GiB cache and the test mirrors; kache's free-space
-# recovery (see dock_pc_test_runner in ~/scripts/bootstrap) keeps 15 GiB free
-# between wipes.
+# The runner cleans its own target dir after each job, see ci-clean-target.sh.
 #
 # Only the repo owner may write variables. A collaborator sets
 # WARPPCS_CI_VARIABLE_TOKEN to a fine-grained token of the owner limited to
@@ -29,7 +25,6 @@ set -euo pipefail
 
 REPO=glklimmer/warppcs
 UNIT=warppcs-runner.service
-MAX_TARGET_GIB=50
 REQUEUE_TIMEOUT=1200
 
 DOCK_SOCK="${XDG_RUNTIME_DIR:-/run/user/$UID}/dock/ssh.sock"
@@ -45,11 +40,9 @@ variable() { GH_TOKEN="${WARPPCS_CI_VARIABLE_TOKEN:-${GH_TOKEN:-}}" gh variable 
 pc() { ssh -S "$DOCK_SOCK" "$DOCK_HOST" bash -s -- "$@"; }
 
 on() {
-  pc "$UNIT" "$MAX_TARGET_GIB" <<'EOF'
+  pc "$UNIT" <<'EOF'
 set -e
 systemctl --user cat "$1" >/dev/null 2>&1 || { echo "no $1 on the PC; run ~/scripts/bootstrap" >&2; exit 1; }
-target=~/Development/actions-runner-target
-[ ! -d "$target" ] || [ "$(du -s --block-size=1G "$target" | cut -f1)" -lt "$2" ] || rm -rf "$target"
 systemctl --user start "$1"
 EOF
   variable set "$VARIABLE" --body "[\"self-hosted\",\"$LABEL\"]"

@@ -560,7 +560,8 @@ RUSTC_WRAPPER= ~/.cargo/bin/cargo +stable install kache --locked
 # "dock-<github login>", as the user service warppcs-runner that ~/scripts/warppcs/dock-ci
 # starts and stops with the dock. The service is never enabled, so the runner
 # only takes jobs while docked. Jobs build under kache into one persistent
-# target dir on the Development partition, and releases cross-compile with
+# target dir on the Development partition, which ci-clean-target.sh empties
+# after a job once it is too big, and releases cross-compile with
 # cargo-xwin, whose MSVC SDK cache lives there too. The runner updates itself, so only a
 # missing one is downloaded. Lingering keeps the user manager, and with it the
 # runner, alive without a login session. The runner's run.sh keeps the listener
@@ -583,6 +584,8 @@ curl -fsSL "https://github.com/actions/runner/releases/download/v$1/actions-runn
   --name "dock-$4" --labels "dock-$4" --work _work
 EOF
   fi
+  ssh "$host" 'cat >~/Development/actions-runner/ci-clean-target.sh && chmod +x ~/Development/actions-runner/ci-clean-target.sh' \
+    <"$HOME/scripts/warppcs/ci-clean-target.sh"
   ssh "$host" 'bash -s' <<'EOF'
 set -e
 cd ~/Development/actions-runner
@@ -590,7 +593,8 @@ cd ~/Development/actions-runner
 llvm="$(dirname "$(ls -d /usr/lib/llvm-*/bin/llvm-lib | sort -V | tail -1)")"
 printf '%s\n' "RUSTC_WRAPPER=$HOME/.cargo/bin/kache" \
   "CARGO_TARGET_DIR=$HOME/Development/actions-runner-target" \
-  "XWIN_CACHE_DIR=$HOME/Development/xwin-cache" >.env
+  "XWIN_CACHE_DIR=$HOME/Development/xwin-cache" \
+  "ACTIONS_RUNNER_HOOK_JOB_COMPLETED=$HOME/Development/actions-runner/ci-clean-target.sh" >.env
 printf '%s\n' "$HOME/.cargo/bin:$llvm:/usr/local/bin:/usr/bin:/bin" >.path
 mkdir -p ~/.config/systemd/user
 cat >~/.config/systemd/user/warppcs-runner.service <<'UNIT'
