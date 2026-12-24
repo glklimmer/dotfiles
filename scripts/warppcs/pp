@@ -54,7 +54,7 @@ tmux send-keys -t "$server" C-c 'reset' C-m
 
 if $bots; then
   seat="$(dirname "$(readlink -f "$0")")/ppbots $seat_flags$PLAYERS"
-  tmux send-keys -t "$server" " cargo build -p client -p ppc_console && { $seat >/dev/null 2>&1 & cargo run -p client -- server; } || printf '\a'" C-m
+  tmux send-keys -t "$server" " cargo build -p ppc_console && cargo build -p client && { $seat >/dev/null 2>&1 & cargo run -p client -- server; } || printf '\a'" C-m
   exit 0
 fi
 
