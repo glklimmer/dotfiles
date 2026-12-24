@@ -8,7 +8,8 @@
 # rsync to ~/Development/warppcs-tests/<worktree> on the PC, minus .git,
 # everything .gitignore and .git/info/exclude exclude, and any Cargo target dir
 # (a directory holding CACHEDIR.TAG) within two levels of the root, such as a
-# second target dir an agent built into; the tests run there under kache. Output
+# second target dir an agent built into, and minus the PC's own .last-run stamp
+# and .cargo-shim.lock; the tests run there under kache. Output
 # streams back with the PC's paths rewritten to the laptop's, and the exit
 # status is the remote cargo's. Mirrors of worktrees that no longer exist
 # locally are removed on each run. While the PC has less than MIN_FREE_GIB
@@ -102,7 +103,7 @@ done
 EOF
 }
 
-excludes=(--exclude=/.git --exclude=/target --filter=':- .gitignore')
+excludes=(--exclude=/.git --exclude=/target --exclude=/.last-run --exclude=/.cargo-shim.lock --filter=':- .gitignore')
 info_exclude="$(git rev-parse --path-format=absolute --git-path info/exclude)"
 [ -f "$info_exclude" ] && excludes+=(--exclude-from="$info_exclude")
 while read -r tag; do
