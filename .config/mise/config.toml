@@ -7,3 +7,4 @@ tree-sitter = "latest"
 yazi = "latest"
 java = "temurin-21"
 go = "1.27.3"
+"github:wrong-nebula/sculta" = { version = "0.6.0", asset_pattern = "sculta-linux-x86_64-musl.tar.gz" }
