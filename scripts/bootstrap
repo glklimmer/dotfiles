@@ -623,8 +623,11 @@ EOF
 # panel's output switcher. Pro-audio leaves the mixer alone, so the digital
 # output is unmuted once here; ALSA keeps that state across reboots.
 # The Sound Output Device Chooser extension also lists the card's ports from
-# the normal profiles; picking one leaves pro-audio, and the extension then
-# undoes the dock's switch back, so those ports are hidden in its settings.
+# the normal profiles, and picking one leaves pro-audio, so those ports are
+# hidden in its settings. By default it also answers the activation of a hidden
+# port by reselecting the previous device. GNOME briefly reports such a port
+# while the card switches to pro-audio, and reselecting puts the card back on
+# its normal profile, so cannot-activate-hidden-device is off.
 dock_pc_audio() {
   local rule=.config/wireplumber/main.lua.d/51-dock-audio.lua changed=
   if ! ssh "$1" "cmp -s - ~/$rule" <"$HOME/scripts/dock/pc-audio.lua"; then
@@ -642,6 +645,7 @@ ext=~/.local/share/gnome-shell/extensions/sound-output-device-chooser@kgshank.ne
 if [ -d "$ext/schemas" ]; then
   sdc=(gsettings --schemadir "$ext/schemas")
   key=(org.gnome.shell.extensions.sound-output-device-chooser ports-settings)
+  "${sdc[@]}" set "${key[0]}" cannot-activate-hidden-device false
   ports=$("${sdc[@]}" get "${key[@]}" | python3 -c '
 import ast, json, sys
 card, desc = sys.argv[1], "Built-in Audio"
