@@ -38,6 +38,7 @@ DOCK_SOCK = RUNTIME / "dock/ssh.sock"
 SESSION_FILES = Path.home() / ".claude/sessions"
 
 BUILD_PROCESSES = {"cargo", "cargo-nextest", "rustc", "rustdoc", "Runner.Worker"}
+AT_REST = {"idle", "done", "failed", "stopped"}
 POLL_SECONDS = 30
 
 
@@ -146,7 +147,8 @@ def self_waking_panes():
 def add_sessions(report, sessions, table):
     """Adds what every Claude session but the invoking one is doing.
 
-    A background session whose process has ended has a state but no pid or status.
+    status describes the process, state the task of a background session. Between
+    two steps of such a task the process is idle or gone, so the state decides then.
     """
     own = ancestors(os.getpid(), table)
     waking = self_waking_panes()
@@ -155,21 +157,28 @@ def add_sessions(report, sessions, table):
         if pid in own:
             continue
         name = session.get("name") or session["cwd"]
-        status = session.get("status") or session["state"]
+        status = session.get("status")
+        if status in (None, "idle"):
+            status = session.get("state", status)
         shells = background_commands(pid, table)
         for shell, command in shells.items():
             report.busy[str(shell)] = f"{name}: {command}"
         if status in ("waiting", "blocked"):
             report.asks.append(f"{name}: {session.get('waitingFor', status)}")
-        elif status != "idle" and not (shells and only_shells_left(pid)):
+        elif status not in AT_REST and not (shells and only_shells_left(pid)):
             report.busy[str(pid or session["id"])] = f"{name}: {status}"
         if waking.intersection(ancestors(pid, table)):
             report.busy[f"loop:{pid}"] = f"{name}: wakes itself up again"
 
+
+def unlisted_claudes(sessions, table):
+    """Claude processes that claude agents does not list, so their state is unknown."""
     listed = {session.get("pid") for session in sessions}
-    for pid, process in table.items():
-        if process.name == "claude" and pid not in listed:
-            report.busy[str(pid)] = f"unlisted claude process: {process.command}"
+    return {
+        str(pid): f"unlisted claude process: {p.command}"
+        for pid, p in table.items()
+        if p.name == "claude" and pid not in listed
+    }
 
 
 def docked():
@@ -189,6 +198,7 @@ def look(expect_docked, ignored):
         sessions = json.loads(output("claude", "agents", "--json"))
         table = processes()
         add_sessions(report, sessions, table)
+        report.busy.update(unlisted_claudes(sessions, table))
         report.busy.update({str(pid): command for pid, command in builds(table).items()})
         if report.docked:
             pc = processes("ssh", "-S", str(DOCK_SOCK), "-o", "BatchMode=yes", os.environ["DOCK_HOST"])
@@ -198,7 +208,7 @@ def look(expect_docked, ignored):
     except Unknown as error:
         report.busy["unknown"] = str(error)
     except (ValueError, KeyError) as error:
-        report.busy["unknown"] = f"unexpected session list: {error!r}"
+        report.busy["unknown"] = f"unexpected data: {error!r}"
     return report
 
 
