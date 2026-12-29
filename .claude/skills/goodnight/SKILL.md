@@ -20,7 +20,9 @@ everything is idle.
    If it says `docked`, also pass `--docked` from here on, so losing the PC counts as unknown.
 4. **Wait** with `goodnight wait` as a background command. It ends when everything has been idle for
    five minutes, or fails after an hour with what is still busy: judge new entries as in step 3 and
-   run it again. If it says another session is already running goodnight, note it and end your turn.
+   run it again. Claude Code stops background commands when memory runs low: if that happens to the
+   wait, look with `goodnight status` every half hour through CronCreate instead, and delete the
+   schedule before step 5. If it says another session is already running goodnight, note it and end your turn.
 5. **Run the last jobs** in the order given and check the result of each, not just its exit status.
    Do only what I asked for; if a job's condition isn't met, skip it and say so.
 6. **Finish the report**, then run `goodnight shutdown` with the same flags, as a background command,
