@@ -16,6 +16,10 @@
 # free, the target dirs of the least recently tested mirrors are deleted,
 # skipping any whose tests are running; they rebuild from kache when next used.
 #
+# At most MAX_RUNS test runs work on the PC at once; the others wait, saying so
+# every 30 seconds. They run at the lowest CPU priority, so a CI job on the PC
+# goes first and test runs use what it leaves over.
+#
 # Every other cargo command, any repo but warppcs, an undocked laptop and
 # WARPPCS_LOCAL_TESTS=1 run the real cargo locally. A dock connection that
 # drops before the tests start also falls back to a local run.
@@ -26,6 +30,7 @@ MAIN="$HOME/development/warppcs"
 DOCK_SOCK="${XDG_RUNTIME_DIR:-/run/user/$UID}/dock/ssh.sock"
 REMOTE_ROOT="Development/warppcs-tests"
 MIN_FREE_GIB=40
+MAX_RUNS=2
 
 # Prints the first cargo on PATH that is not this script.
 real_cargo() {
@@ -118,7 +123,6 @@ if ! prepare_pc ||
 fi
 
 echo "cargo shim: running tests on the PC ($DOCK_HOST); WARPPCS_LOCAL_TESTS=1 runs them here" >&2
-args="$(printf '%q ' "$@")"
 color=never
 tty=-T
 if [ -t 1 ]; then
@@ -126,8 +130,43 @@ if [ -t 1 ]; then
   tty=-t
 fi
 remote_abs="$(pc 'echo $HOME')/$remote_dir"
+
+# Runs on the PC with the mirror's directory, MAX_RUNS, the colour mode and
+# cargo's arguments. It takes the mirror's lock before a slot, so a run waiting
+# for its own mirror holds up no other. The locks stay with this shell and are
+# closed for cargo, since a daemon started by the build would otherwise keep
+# them. The repeated waiting message also ends a run whose client has gone: the
+# write fails. Linux weighs whole sessions against each other before it looks at
+# nice (sched_autogroup), so both are lowered. The kernel takes one autogroup
+# change per 100 ms from all users together and refuses the rest, hence the
+# retries.
+read -r -d '' RUN_TESTS <<'EOF' || true
+cd "$HOME/$1" || exit
+max=$2 color=$3
+shift 3
+waited=0
+waiting() {
+  [ $((waited++ % 30)) != 0 ] || echo "cargo shim: waiting for $1" >&2 || exit
+  sleep 1
+}
+exec 8>.cargo-shim.lock
+until flock -n 8; do waiting "another test run of this worktree"; done
+waited=0
+until
+  for slot in $(seq "$max"); do
+    exec 9>"../.slot-$slot"
+    flock -n 9 && break
+  done
+do waiting "one of the PC's $max test slots"; done
+for _ in $(seq 50); do
+  { echo 19 >/proc/self/autogroup; } 2>/dev/null && break
+  sleep 0.1
+done
+renice -n 19 $$ >/dev/null
+RUSTC_WRAPPER="$HOME/.cargo/bin/kache" CARGO_TERM_COLOR="$color" "$HOME/.cargo/bin/cargo" "$@" 8>&- 9>&-
+EOF
 set +e
-ssh -S "$DOCK_SOCK" "$tty" "$DOCK_HOST" "cd '$remote_dir' && exec flock .cargo-shim.lock env RUSTC_WRAPPER=\$HOME/.cargo/bin/kache CARGO_TERM_COLOR=$color \$HOME/.cargo/bin/cargo $args" |
+ssh -S "$DOCK_SOCK" "$tty" "$DOCK_HOST" "bash -c $(printf '%q ' "$RUN_TESTS" bash "$remote_dir" "$MAX_RUNS" "$color" "$@")" |
   sed -u "s#$remote_abs#$root#g"
 status=("${PIPESTATUS[@]}")
 set -e
