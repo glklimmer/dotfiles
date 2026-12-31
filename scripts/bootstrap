@@ -23,6 +23,8 @@ APT_PACKAGES=(
   ripgrep fd-find fzf jq xclip wl-clipboard htop
   ffmpegthumbnailer imagemagick poppler-utils timg
   gh libxml2-utils zenity
+  # assetview build deps
+  libasound2-dev
   # alacritty build deps
   cmake g++ pkg-config libfontconfig1-dev libxcb-xfixes0-dev libxkbcommon-dev python3
   # cosmic-comp build deps
@@ -396,6 +398,17 @@ install_alacritty_desktop_entry() {
   update-desktop-database "$apps" 2>/dev/null || true
 }
 
+##
+# Terminal viewer for sounds, images and animations that Claude asks for a
+# verdict through (the assetview skill). Its repo is private, so this needs
+# setup_auth's ssh access to GitHub.
+install_assetview() {
+  step "assetview"
+  local dir="$HOME/development/assetview"
+  [ -d "$dir" ] || git clone git@github.com:glklimmer/assetview.git "$dir"
+  has assetview || cargo install --locked --path "$dir"
+}
+
 install_neovim() {
   step "neovim"
   if [ ! -x /opt/nvim/bin/nvim ]; then
@@ -760,6 +773,7 @@ setup_voice_priority
 install_zsh
 install_mise
 install_rust
+install_assetview
 install_cosmic_comp
 install_neovim
 install_tmux_plugins
