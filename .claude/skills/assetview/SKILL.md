@@ -22,6 +22,6 @@ I judge every asset. You can't hear, so never call a sound good because it measu
 
 - **Takes:** `review` groups `hit_1.wav`, `hit_2.wav` as takes of one sound that ship together. Keep names the same between rounds, so `--before` matches them.
 - **Sound with animation:** `--clip attack.gif --at 3` plays the GIF with every sound, which starts on frame 3. I can move that frame; the one I leave it on comes back as `at`.
-- **Images:** png and gif at their own size; it enlarges them by whole numbers, and all variants of a pick by the same one. A repo's own rules for showing art still apply.
+- **Images:** png and gif at their own size; it enlarges them by whole numbers, and all variants of a pick by the same one. Pass `--max-scale 1` for what is already enlarged, such as a screenshot. `"shrunk": true` in the answer means an image didn't fit the pane and blurred: crop it and ask again if the pixels matter.
 - **Browsing:** `assetview <folder>` is for me to run; it returns no answer.
 - Test your own runs with `--volume 0` in a separate tmux server, so nothing plays while I work.

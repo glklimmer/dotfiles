@@ -1,3 +1,4 @@
 # Local setup
 
 - **Test only what you touched.** Run `cargo test -p <crate> --locked` for the crates you changed and any whose behaviour the change affects. Never run `cargo test --workspace` or `cargo nextest run --workspace` here: the docked PC runs both CI and every session's tests, and a full run holds up all of them. CI runs the whole workspace on every PR, so call a PR done only once CI is green. This overrides the full test run `TESTING.md` and older handoff specs ask for before pushing.
+- **Show art and sounds with assetview.** Load the `assetview` skill and use it for every image, animation and sound I should judge, also where a checkout's `CLAUDE.md` or skills name another viewer. Lineups, tiles and screenshots are already at in-game scale, so open them with `--max-scale 1`. For variants, make one `lineup --scene` per variant and open them together with `assetview pick`. assetview is my own setup: never mention it in this repo's files, commits or PRs.
